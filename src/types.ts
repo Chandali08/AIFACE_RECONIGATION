@@ -29,4 +29,8 @@ export interface CapturedFace {
   mood?: string;
   moodColor?: string;
   moodStats?: { joy: number; focus: number; calm: number; stress: number };
+  estimatedAge?: number;
+  estimatedGender?: string;
+  estimatedBpm?: number;
+  scanSignature?: string;
 }

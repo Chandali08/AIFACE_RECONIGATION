@@ -2,12 +2,24 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Image as ImageIcon, Sparkles, HelpCircle } from 'lucide-react';
 import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
 import { FaceDetectorSettings, HighlightColor, DetectionLog } from '../types';
-import { computeBiometricMood } from './WebcamFeed';
+import { computeBiometricMood, computeExtendedBiometrics } from './WebcamFeed';
 
 interface ImageUploadProps {
   settings: FaceDetectorSettings;
   addLog: (type: 'info' | 'error' | 'success', msg: string) => void;
-  onCropCaptured: (croppedUrl: string, confidence: number, w: number, h: number) => void;
+  onCropCaptured: (
+    croppedUrl: string, 
+    confidence: number, 
+    w: number, 
+    h: number,
+    mood?: string,
+    moodColor?: string,
+    moodStats?: { joy: number; focus: number; calm: number; stress: number },
+    estimatedAge?: number,
+    estimatedGender?: string,
+    estimatedBpm?: number,
+    scanSignature?: string
+  ) => void;
   setFaceCount?: (count: number) => void;
 }
 
@@ -226,8 +238,8 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
                 tempCtx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
                 
                 if (settings.enableMoodDetection) {
-                  const { mood, color: mColor, stats: mStats } = computeBiometricMood(det);
-                  onCropCaptured(tempCanvas.toDataURL('image/jpeg', 0.9), score, cropW, cropH, mood, mColor, mStats);
+                  const { mood, color: mColor, stats: mStats, age, gender, bpm, signature } = computeExtendedBiometrics(det);
+                  onCropCaptured(tempCanvas.toDataURL('image/jpeg', 0.9), score, cropW, cropH, mood, mColor, mStats, age, gender, bpm, signature);
                 } else {
                   onCropCaptured(tempCanvas.toDataURL('image/jpeg', 0.9), score, cropW, cropH);
                 }

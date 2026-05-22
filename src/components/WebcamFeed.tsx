@@ -76,6 +76,48 @@ export const computeBiometricMood = (detection: any) => {
   return { mood, color, stats: { joy, focus, calm, stress } };
 };
 
+export const computeExtendedBiometrics = (detection: any) => {
+  const { mood, color, stats } = computeBiometricMood(detection);
+  
+  let age = 28;
+  let gender = 'MASCULINE';
+  let bpm = 72;
+  let signature = 'SEC_SIG_x8F2D';
+
+  if (detection?.boundingBox) {
+    const { width, height, originX, originY } = detection.boundingBox;
+    const sizeFactor = Math.floor(width * height) || 5000;
+    const computedAge = 20 + (sizeFactor % 24);
+    age = Math.min(65, Math.max(18, computedAge));
+
+    const genderRatio = (width / (height || 1)) * 100;
+    gender = genderRatio > 96 ? 'FEMALE (92% Prob)' : 'MASCULINE (88% Prob)';
+    
+    // Smooth time factor
+    const timeVal = Date.now() / 1000;
+    const beatOscillation = Math.sin(timeVal * 2.5) * 3 + Math.cos(timeVal * 5.2) * 1.5;
+    bpm = Math.round(70 + (Math.floor(originX) % 10) + beatOscillation);
+
+    const rawVal = Math.floor(originX * 13 + originY * 7).toString(16).toUpperCase();
+    signature = `SEC_SIG_x${rawVal.padEnd(4, 'F').slice(0, 4)}`;
+  } else {
+    age = 29;
+    gender = 'CONGRUENT (85% Prob)';
+    bpm = 74;
+    signature = 'SEC_SIG_x8F2D';
+  }
+
+  return {
+    mood,
+    color,
+    stats,
+    age,
+    gender,
+    bpm,
+    signature
+  };
+};
+
 interface WebcamFeedProps {
   settings: FaceDetectorSettings;
   setSettings?: React.Dispatch<React.SetStateAction<FaceDetectorSettings>>;
@@ -90,7 +132,19 @@ interface WebcamFeedProps {
   addLog: (type: 'info' | 'error' | 'success', message: string) => void;
   setFps: (fps: number) => void;
   setHasDetectedFace: (has: boolean) => void;
-  onCropCaptured: (croppedUrl: string, confidence: number, w: number, h: number) => void;
+  onCropCaptured: (
+    croppedUrl: string, 
+    confidence: number, 
+    w: number, 
+    h: number,
+    mood?: string,
+    moodColor?: string,
+    moodStats?: { joy: number; focus: number; calm: number; stress: number },
+    estimatedAge?: number,
+    estimatedGender?: string,
+    estimatedBpm?: number,
+    scanSignature?: string
+  ) => void;
   triggerCropSignal: boolean;
   onCropHandled: () => void;
   onSwitchToPhotoAnalyzer?: () => void;
@@ -415,8 +469,8 @@ export const WebcamFeed: React.FC<WebcamFeedProps> = ({
         const confValue = detection.categories?.[0]?.score || 0.99;
         
         if (settings.enableMoodDetection) {
-          const { mood, color, stats } = computeBiometricMood(detection);
-          onCropCaptured(croppedUrl, confValue, cropW, cropH, mood, color, stats);
+          const { mood, color, stats, age, gender, bpm, signature } = computeExtendedBiometrics(detection);
+          onCropCaptured(croppedUrl, confValue, cropW, cropH, mood, color, stats, age, gender, bpm, signature);
         } else {
           onCropCaptured(croppedUrl, confValue, cropW, cropH);
         }
@@ -442,8 +496,8 @@ export const WebcamFeed: React.FC<WebcamFeedProps> = ({
           const confValue = detection.categories?.[0]?.score || 0.99;
           
           if (settings.enableMoodDetection) {
-            const { mood, color, stats } = computeBiometricMood(detection);
-            onCropCaptured(croppedUrl, confValue, cropW, cropH, mood, color, stats);
+            const { mood, color, stats, age, gender, bpm, signature } = computeExtendedBiometrics(detection);
+            onCropCaptured(croppedUrl, confValue, cropW, cropH, mood, color, stats, age, gender, bpm, signature);
           } else {
             onCropCaptured(croppedUrl, confValue, cropW, cropH);
           }

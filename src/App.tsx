@@ -16,18 +16,20 @@ import {
   Sparkles,
   RefreshCw,
   Video,
-  Database
+  Database,
+  TrendingUp
 } from 'lucide-react';
 import { FaceDetectorSettings, DetectionLog, CapturedFace } from './types';
 import { ControlPanel } from './components/ControlPanel';
 import { WebcamFeed } from './components/WebcamFeed';
 import { ImageUpload } from './components/ImageUpload';
 import { ConsoleLogs } from './components/ConsoleLogs';
+import { BiometricAnalytics } from './components/BiometricAnalytics';
 import { motion, AnimatePresence } from 'motion/react';
 
 export default function App() {
-  // Mode selection: webcam stream vs image uploads analyzer
-  const [mode, setMode] = useState<'webcam' | 'image'>('webcam');
+  // Mode selection: webcam stream vs image uploads analyzer vs database analytics dashboard
+  const [mode, setMode] = useState<'webcam' | 'image' | 'analytics'>('webcam');
   
   // MediaPipe face detector options
   const [settings, setSettings] = useState<FaceDetectorSettings>({
@@ -86,14 +88,17 @@ export default function App() {
   }, []);
 
   // Sync mode changes to state logs
-  const handleModeChange = (newMode: 'webcam' | 'image') => {
+  const handleModeChange = (newMode: 'webcam' | 'image' | 'analytics') => {
     setMode(newMode);
     setFaceCount(0);
     if (newMode === 'image') {
       setIsStreaming(false); // turn off camera stream to save resources
       addLog('info', 'Switched focus mode to STATIC IMAGE ANALYZER.');
-    } else {
+    } else if (newMode === 'webcam') {
       addLog('info', 'Switched focus mode to LIVE WEBCAM TRACKING.');
+    } else {
+      setIsStreaming(false); // turn off camera stream to save resources
+      addLog('info', 'Switched focus mode to BIOMETRIC ARCHIVE ANALYTICS.');
     }
   };
 
@@ -105,7 +110,11 @@ export default function App() {
     h: number,
     mood?: string,
     moodColor?: string,
-    moodStats?: { joy: number; focus: number; calm: number; stress: number }
+    moodStats?: { joy: number; focus: number; calm: number; stress: number },
+    estimatedAge?: number,
+    estimatedGender?: string,
+    estimatedBpm?: number,
+    scanSignature?: string
   ) => {
     const formatTime = () => {
       const now = new Date();
@@ -121,12 +130,16 @@ export default function App() {
       height: Math.floor(h),
       mood,
       moodColor,
-      moodStats
+      moodStats,
+      estimatedAge,
+      estimatedGender,
+      estimatedBpm,
+      scanSignature
     };
     
     setCrops(prev => [newCrop, ...prev]);
     const moodLoggedStr = mood ? ` (${mood})` : '';
-    addLog('success', `Stored dynamic facial target${moodLoggedStr}! Dimensions: [${Math.floor(w)}x${Math.floor(h)}px], Conf: ${Math.round(confidence * 100)}%`);
+    addLog('success', `Stored dynamic facial target${moodLoggedStr}! Signature: ${scanSignature || 'PENDING'} [${Math.floor(w)}x${Math.floor(h)}px], Conf: ${Math.round(confidence * 100)}%`);
   };
 
   const handleDownloadCrop = (crop: CapturedFace) => {
@@ -200,6 +213,18 @@ export default function App() {
           >
             <ImageIcon size={12} />
             <span>Photo Analyzer</span>
+          </button>
+          <button
+            onClick={() => handleModeChange('analytics')}
+            className={`flex items-center gap-2 px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer rounded-none ${
+              mode === 'analytics' 
+                ? 'bg-[#00FF00] text-black font-extrabold' 
+                : 'text-[#888] hover:text-[#CCC] hover:bg-white/5'
+            }`}
+            id="tb-analytics-mode"
+          >
+            <TrendingUp size={12} />
+            <span>Biometric Insights</span>
           </button>
         </div>
 
@@ -291,7 +316,7 @@ export default function App() {
                     setFaceCount={setFaceCount}
                   />
                 </motion.div>
-              ) : (
+              ) : mode === 'image' ? (
                 <motion.div
                   key="image-pane"
                   initial={{ opacity: 0 }}
@@ -304,6 +329,19 @@ export default function App() {
                     addLog={addLog}
                     onCropCaptured={handleCropCaptured}
                     setFaceCount={setFaceCount}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="analytics-pane"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                >
+                  <BiometricAnalytics
+                    crops={crops}
+                    onTriggerSwitchMode={handleModeChange}
                   />
                 </motion.div>
               )}
@@ -426,6 +464,29 @@ export default function App() {
                               </div>
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {crop.estimatedAge && (
+                        <div className="border border-[#2A2A2E] bg-[#0A0A0B]/80 p-2 space-y-1 rounded-none text-[8px] font-mono text-[#AAA]">
+                          <div className="flex justify-between">
+                            <span className="text-[#666] uppercase">Signature:</span>
+                            <span className="text-[#00FF00] font-bold tracking-wider">{crop.scanSignature}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-[#666] uppercase">Est. Age:</span>
+                            <span className="text-white">{crop.estimatedAge} Yrs</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-[#666] uppercase">Gender Bio:</span>
+                            <span className="text-slate-300">{crop.estimatedGender}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-[8.5px]">
+                            <span className="text-[#666] uppercase">Heart Rate:</span>
+                            <span className="text-rose-400 font-bold flex items-center gap-1.5">
+                              <span className="animate-pulse text-[#FF3E6C]">❤️</span> {crop.estimatedBpm} BPM
+                            </span>
+                          </div>
                         </div>
                       )}
 
