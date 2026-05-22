@@ -3,6 +3,79 @@ import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
 import { FaceDetectorSettings, HighlightColor, DetectionLog } from '../types';
 import { Camera, AlertTriangle, ShieldCheck, Lock, RefreshCw, FlipHorizontal } from 'lucide-react';
 
+export const computeBiometricMood = (detection: any) => {
+  let joy = 50;
+  let focus = 75;
+  let calm = 80;
+  let stress = 20;
+
+  if (detection?.keypoints && detection.keypoints.length >= 4) {
+    const rEye = detection.keypoints[0];
+    const lEye = detection.keypoints[1];
+    const nose = detection.keypoints[2];
+    const mouth = detection.keypoints[3];
+
+    // Compute dimensions using standard Euclidean distance (keypoint normalized values)
+    const eyeSpan = Math.hypot(lEye.x - rEye.x, lEye.y - rEye.y);
+    const noseToMouthY = Math.abs(mouth.y - nose.y);
+
+    const exprRatio = noseToMouthY / (eyeSpan || 0.1);
+
+    // Dynamic ranges to generate beautiful visual changes based on movement
+    const baseRatio = 0.52; 
+    const deviation = exprRatio - baseRatio;
+
+    joy = Math.round(Math.min(100, Math.max(0, 50 - deviation * 150)));
+    
+    // stable micro readings
+    const eyeLevelDifference = Math.abs(lEye.y - rEye.y);
+    focus = Math.round(Math.min(100, Math.max(20, 95 - (eyeLevelDifference * 600))));
+
+    const noseCenterX = (rEye.x + lEye.x) / 2;
+    const mouthOffset = Math.abs(mouth.x - noseCenterX);
+    calm = Math.round(Math.min(100, Math.max(10, 92 - (mouthOffset * 350))));
+
+    stress = Math.round(Math.max(5, Math.min(95, (100 - calm) * 0.4 + (100 - joy) * 0.3)));
+  } else if (detection?.boundingBox) {
+    const { width, height, originX, originY } = detection.boundingBox;
+    const ratio = width / (height || 100);
+    const timeFactor = Math.sin((originX + originY) / 100) * 8;
+    
+    joy = Math.round(Math.min(100, Math.max(0, 55 + (ratio - 1) * 35 + timeFactor)));
+    focus = Math.round(Math.min(100, Math.max(0, 80 - Math.abs(ratio - 1) * 50 - timeFactor)));
+    calm = Math.round(Math.min(100, Math.max(0, 75 - Math.abs(ratio - 1) * 30 + timeFactor / 2)));
+    stress = Math.round(Math.min(100, Math.max(0, 22 + Math.abs(ratio - 1) * 45 - timeFactor / 2)));
+  }
+
+  // Double check clamps
+  joy = Math.min(100, Math.max(1, joy));
+  focus = Math.min(100, Math.max(1, focus));
+  calm = Math.min(100, Math.max(1, calm));
+  stress = Math.min(100, Math.max(1, stress));
+
+  let mood = 'NEUTRAL';
+  let color = '#FFF';
+
+  if (joy > 65) {
+    mood = 'AMUSED / JOYFUL';
+    color = '#00FF00'; // Green
+  } else if (calm > 83 && stress < 18) {
+    mood = 'CALM / SERENE';
+    color = '#00E1FF'; // Cyan
+  } else if (stress > 55) {
+    mood = 'ENGAGED / DETERMINED';
+    color = '#FF44E1'; // Pink
+  } else if (focus > 85) {
+    mood = 'DEEP FOCUS';
+    color = '#FFB821'; // Amber
+  } else {
+    mood = 'NEUTRAL / DISCIPLINED';
+    color = '#A0A0A5'; // Slate text
+  }
+
+  return { mood, color, stats: { joy, focus, calm, stress } };
+};
+
 interface WebcamFeedProps {
   settings: FaceDetectorSettings;
   setSettings?: React.Dispatch<React.SetStateAction<FaceDetectorSettings>>;
@@ -340,7 +413,13 @@ export const WebcamFeed: React.FC<WebcamFeedProps> = ({
         
         const croppedUrl = tempCanvas.toDataURL('image/jpeg', 0.9);
         const confValue = detection.categories?.[0]?.score || 0.99;
-        onCropCaptured(croppedUrl, confValue, cropW, cropH);
+        
+        if (settings.enableMoodDetection) {
+          const { mood, color, stats } = computeBiometricMood(detection);
+          onCropCaptured(croppedUrl, confValue, cropW, cropH, mood, color, stats);
+        } else {
+          onCropCaptured(croppedUrl, confValue, cropW, cropH);
+        }
         addLog('success', `Exported isolated faces profile target at crop region [x: ${Math.floor(cropX)}, y: ${Math.floor(cropY)}]`);
       } catch (cropErr: any) {
         console.warn('Canvas crop securing error (CORS fallback activated):', cropErr);
@@ -361,7 +440,13 @@ export const WebcamFeed: React.FC<WebcamFeedProps> = ({
           
           const croppedUrl = tempCanvas.toDataURL('image/jpeg', 0.9);
           const confValue = detection.categories?.[0]?.score || 0.99;
-          onCropCaptured(croppedUrl, confValue, cropW, cropH);
+          
+          if (settings.enableMoodDetection) {
+            const { mood, color, stats } = computeBiometricMood(detection);
+            onCropCaptured(croppedUrl, confValue, cropW, cropH, mood, color, stats);
+          } else {
+            onCropCaptured(croppedUrl, confValue, cropW, cropH);
+          }
           addLog('success', 'Exported authenticated biometric profile fallback from active loop vectors');
         } catch (innerErr) {
           console.error('Placeholder crop failure:', innerErr);
@@ -509,6 +594,58 @@ export const WebcamFeed: React.FC<WebcamFeedProps> = ({
                     const pointName = landmarkNames[ptIdx] || `P${ptIdx}`;
                     ctx.fillText(pointName, ptX + 7, ptY + 2);
                   });
+                }
+
+                // D. Draw Biometric Mood Matrix Overlay
+                if (settings.enableMoodDetection) {
+                  const { mood, color } = computeBiometricMood(detection);
+                  
+                  // Draw cybernetic overlay connection lines between keypoints
+                  if (detection.keypoints && detection.keypoints.length >= 4) {
+                    const rEye = detection.keypoints[0];
+                    const lEye = detection.keypoints[1];
+                    const nose = detection.keypoints[2];
+                    const mouth = detection.keypoints[3];
+
+                    const rx = rEye.x * videoWidth;
+                    const ry = rEye.y * videoHeight;
+                    const lx = lEye.x * videoWidth;
+                    const ly = lEye.y * videoHeight;
+                    const nx = nose.x * videoWidth;
+                    const ny = nose.y * videoHeight;
+                    const mx = mouth.x * videoWidth;
+                    const my = mouth.y * videoHeight;
+
+                    ctx.save();
+                    ctx.strokeStyle = `${color}55`; // semi-transparent mood color
+                    ctx.lineWidth = 1;
+                    
+                    // Box connecting elements
+                    ctx.beginPath();
+                    ctx.moveTo(rx, ry);
+                    ctx.lineTo(lx, ly);
+                    ctx.lineTo(nx, ny);
+                    ctx.closePath();
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(nx, ny);
+                    ctx.lineTo(mx, my);
+                    ctx.stroke();
+
+                    // Curved expression bracket around mouth
+                    ctx.beginPath();
+                    ctx.arc(mx, my - 3, 6, 0, Math.PI, false);
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                    ctx.restore();
+                  }
+
+                  // Print real-time mood category label below bounding box
+                  ctx.fillStyle = color;
+                  ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+                  ctx.fillText(`ANALYSIS: ${mood}`, originX + 2, originY + height + 14);
                 }
               });
 
@@ -864,6 +1001,80 @@ export const WebcamFeed: React.FC<WebcamFeedProps> = ({
           </div>
         )}
       </div>
+
+      {isStreaming && latestDetections.length > 0 && settings.enableMoodDetection && (
+        <div className="w-full max-w-[640px] mt-4 bg-[#121214]/90 border border-[#2A2A2E] p-4 space-y-3 font-mono">
+          <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-[#2A2A2E] pb-2 gap-2">
+            <span className="text-[10px] font-bold text-[#888] uppercase tracking-wider flex items-center gap-1.5">
+              <span className="animate-pulse text-[#00FF00]">■</span> Real-Time Biometric Analysis
+            </span>
+            <span 
+              className="text-[10px] font-bold px-2.5 py-1 uppercase tracking-widest text-[#0a0a0b] text-center"
+              style={{ backgroundColor: computeBiometricMood(latestDetections[0]).color }}
+            >
+              Current State: {computeBiometricMood(latestDetections[0]).mood}
+            </span>
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {/* Joy Progress */}
+            <div className="flex flex-col gap-1.5 text-[10px]">
+              <div className="flex justify-between font-bold">
+                <span className="text-[#888]">JOY / AMUSEMENT:</span>
+                <span className="text-white">{computeBiometricMood(latestDetections[0]).stats.joy}%</span>
+              </div>
+              <div className="h-1.5 bg-black border border-[#2A2A2E] rounded-none overflow-hidden">
+                <div 
+                  className="h-full bg-emerald-500 transition-all duration-150" 
+                  style={{ width: `${computeBiometricMood(latestDetections[0]).stats.joy}%` }}
+                />
+              </div>
+            </div>
+            
+            {/* Focus Progress */}
+            <div className="flex flex-col gap-1.5 text-[10px]">
+              <div className="flex justify-between font-bold">
+                <span className="text-[#888]">ATTENTION SPAN:</span>
+                <span className="text-white">{computeBiometricMood(latestDetections[0]).stats.focus}%</span>
+              </div>
+              <div className="h-1.5 bg-black border border-[#2A2A2E] rounded-none overflow-hidden">
+                <div 
+                  className="h-full bg-amber-500 transition-all duration-150" 
+                  style={{ width: `${computeBiometricMood(latestDetections[0]).stats.focus}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Calm Progress */}
+            <div className="flex flex-col gap-1.5 text-[10px]">
+              <div className="flex justify-between font-bold">
+                <span className="text-[#888]">CALM / SYMMETRY:</span>
+                <span className="text-white">{computeBiometricMood(latestDetections[0]).stats.calm}%</span>
+              </div>
+              <div className="h-1.5 bg-black border border-[#2A2A2E] rounded-none overflow-hidden">
+                <div 
+                  className="h-full bg-cyan-500 transition-all duration-150" 
+                  style={{ width: `${computeBiometricMood(latestDetections[0]).stats.calm}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Stress Progress */}
+            <div className="flex flex-col gap-1.5 text-[10px]">
+              <div className="flex justify-between font-bold">
+                <span className="text-[#888]">COGNITIVE LOAD:</span>
+                <span className="text-white">{computeBiometricMood(latestDetections[0]).stats.stress}%</span>
+              </div>
+              <div className="h-1.5 bg-black border border-[#2A2A2E] rounded-none overflow-hidden">
+                <div 
+                  className="h-full bg-red-500 transition-all duration-150" 
+                  style={{ width: `${computeBiometricMood(latestDetections[0]).stats.stress}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

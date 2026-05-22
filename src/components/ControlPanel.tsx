@@ -317,6 +317,20 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               ↔ Mirror Video Feed horizontal
             </span>
           </label>
+
+          {/* Biometric Mood Feature */}
+          <label className="flex items-center gap-2 cursor-pointer hover:text-[#00FF00] transition-colors border-t border-[#1C1C1F] pt-2 mt-1">
+            <input
+              type="checkbox"
+              checked={settings.enableMoodDetection}
+              onChange={(e) => updateSetting('enableMoodDetection', e.target.checked)}
+              className="accent-[#00FF00] w-3.5 h-3.5 rounded-none border border-[#2A2A2E]"
+              id="chk-mood-detection"
+            />
+            <span className="flex items-center gap-1.5 font-bold text-white">
+              <span className="text-[#00FF00] font-bold">🧠</span> Biometric Mood Profiler
+            </span>
+          </label>
         </div>
       </div>
     </div>

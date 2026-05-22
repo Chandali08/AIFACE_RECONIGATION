@@ -9,6 +9,7 @@ export interface FaceDetectorSettings {
   showScanner: boolean;
   modelDelegate: 'GPU' | 'CPU';
   mirrorFeed: boolean;
+  enableMoodDetection: boolean;
 }
 
 export interface DetectionLog {
@@ -25,4 +26,7 @@ export interface CapturedFace {
   confidence: number;
   width: number;
   height: number;
+  mood?: string;
+  moodColor?: string;
+  moodStats?: { joy: number; focus: number; calm: number; stress: number };
 }

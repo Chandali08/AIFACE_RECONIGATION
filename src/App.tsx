@@ -38,7 +38,8 @@ export default function App() {
     showLabels: true,
     showScanner: true,
     modelDelegate: 'GPU',
-    mirrorFeed: true
+    mirrorFeed: true,
+    enableMoodDetection: true
   });
 
   // OpenCV console logs lists
@@ -97,7 +98,15 @@ export default function App() {
   };
 
   // Face crop target capture handler
-  const handleCropCaptured = (croppedUrl: string, confidence: number, w: number, h: number) => {
+  const handleCropCaptured = (
+    croppedUrl: string, 
+    confidence: number, 
+    w: number, 
+    h: number,
+    mood?: string,
+    moodColor?: string,
+    moodStats?: { joy: number; focus: number; calm: number; stress: number }
+  ) => {
     const formatTime = () => {
       const now = new Date();
       return now.toTimeString().split(' ')[0];
@@ -109,11 +118,15 @@ export default function App() {
       imageUrl: croppedUrl,
       confidence,
       width: Math.floor(w),
-      height: Math.floor(h)
+      height: Math.floor(h),
+      mood,
+      moodColor,
+      moodStats
     };
     
     setCrops(prev => [newCrop, ...prev]);
-    addLog('success', `Stored dynamic facial target! Dimensions: [${Math.floor(w)}x${Math.floor(h)}px], Conf: ${Math.round(confidence * 100)}%`);
+    const moodLoggedStr = mood ? ` (${mood})` : '';
+    addLog('success', `Stored dynamic facial target${moodLoggedStr}! Dimensions: [${Math.floor(w)}x${Math.floor(h)}px], Conf: ${Math.round(confidence * 100)}%`);
   };
 
   const handleDownloadCrop = (crop: CapturedFace) => {
@@ -357,7 +370,64 @@ export default function App() {
                         <div className="absolute top-2 left-2 bg-[#00FF00] text-black font-extrabold px-1.5 py-0.5 text-[9px] font-mono tracking-tighter">
                           CONF: {Math.round(crop.confidence * 100)}%
                         </div>
+                        {crop.mood && (
+                          <div 
+                            className="absolute bottom-2 right-2 text-black font-extrabold px-1.5 py-0.5 text-[8.5px] font-mono tracking-wider uppercase"
+                            style={{ backgroundColor: crop.moodColor || '#00FF00' }}
+                          >
+                            {crop.mood.split(' ')[0]}
+                          </div>
+                        )}
                       </div>
+
+                      {crop.mood && (
+                        <div className="border border-[#1C1C1F] bg-black/60 p-2 space-y-1.5 rounded-none text-[9px] font-mono text-[#AAA]">
+                          <div className="flex items-center justify-between font-bold border-b border-[#2A2A2E] pb-1">
+                            <span className="text-[#888] uppercase">Detected Mood:</span>
+                            <span style={{ color: crop.moodColor || '#00FF00' }} className="uppercase tracking-wide">{crop.mood}</span>
+                          </div>
+                          {crop.moodStats && (
+                            <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[8px]">
+                              <div>
+                                <div className="flex justify-between">
+                                  <span>JOY:</span>
+                                  <span className="text-white">{crop.moodStats.joy}%</span>
+                                </div>
+                                <div className="h-1 bg-neutral-900 w-full rounded-none overflow-hidden mt-0.5">
+                                  <div className="h-full bg-emerald-500" style={{ width: `${crop.moodStats.joy}%` }} />
+                                </div>
+                              </div>
+                              <div>
+                                <div className="flex justify-between">
+                                  <span>FOCUS:</span>
+                                  <span className="text-white">{crop.moodStats.focus}%</span>
+                                </div>
+                                <div className="h-1 bg-neutral-900 w-full rounded-none overflow-hidden mt-0.5">
+                                  <div className="h-full bg-amber-500" style={{ width: `${crop.moodStats.focus}%` }} />
+                                </div>
+                              </div>
+                              <div>
+                                <div className="flex justify-between">
+                                  <span>CALM:</span>
+                                  <span className="text-white">{crop.moodStats.calm}%</span>
+                                </div>
+                                <div className="h-1 bg-neutral-900 w-full rounded-none overflow-hidden mt-0.5">
+                                  <div className="h-full bg-cyan-500" style={{ width: `${crop.moodStats.calm}%` }} />
+                                </div>
+                              </div>
+                              <div>
+                                <div className="flex justify-between">
+                                  <span>STRESS:</span>
+                                  <span className="text-white">{crop.moodStats.stress}%</span>
+                                </div>
+                                <div className="h-1 bg-neutral-900 w-full rounded-none overflow-hidden mt-0.5">
+                                  <div className="h-full bg-red-500" style={{ width: `${crop.moodStats.stress}%` }} />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Info & action bar */}
                       <div className="flex items-center justify-between text-[10px] font-mono text-[#666]">

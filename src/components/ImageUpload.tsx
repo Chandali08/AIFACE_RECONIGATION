@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Upload, Image as ImageIcon, Sparkles, HelpCircle } from 'lucide-react';
 import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
 import { FaceDetectorSettings, HighlightColor, DetectionLog } from '../types';
+import { computeBiometricMood } from './WebcamFeed';
 
 interface ImageUploadProps {
   settings: FaceDetectorSettings;
@@ -146,6 +147,54 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
               });
             }
 
+            // Biometric Mood Wireframe Overlays
+            if (settings.enableMoodDetection && det.keypoints && det.keypoints.length >= 4) {
+              const { mood, color } = computeBiometricMood(det);
+              const rEye = det.keypoints[0];
+              const lEye = det.keypoints[1];
+              const nose = det.keypoints[2];
+              const mouth = det.keypoints[3];
+
+              const rx = rEye.x * canvas.width;
+              const ry = rEye.y * canvas.height;
+              const lx = lEye.x * canvas.width;
+              const ly = lEye.y * canvas.height;
+              const nx = nose.x * canvas.width;
+              const ny = nose.y * canvas.height;
+              const mx = mouth.x * canvas.width;
+              const my = mouth.y * canvas.height;
+
+              ctx.save();
+              ctx.strokeStyle = `${color}66`;
+              ctx.lineWidth = 1 * (canvas.width / 600);
+              
+              ctx.beginPath();
+              ctx.moveTo(rx, ry);
+              ctx.lineTo(lx, ly);
+              ctx.lineTo(nx, ny);
+              ctx.closePath();
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.moveTo(nx, ny);
+              ctx.lineTo(mx, my);
+              ctx.stroke();
+
+              // Mouth arc
+              ctx.beginPath();
+              ctx.arc(mx, my - 3 * (canvas.width / 600), 6 * (canvas.width / 600), 0, Math.PI, false);
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 1.2 * (canvas.width / 600);
+              ctx.stroke();
+              ctx.restore();
+
+              // Label under face bounding box
+              ctx.fillStyle = color;
+              const offsetSize = Math.max(9, Math.floor(10 * (canvas.width / 600)));
+              ctx.font = `bold ${offsetSize}px "JetBrains Mono", monospace`;
+              ctx.fillText(`ANALYSIS: ${mood}`, originX, originY + height + offsetSize + 4);
+            }
+
             // Labels text text
             if (settings.showLabels) {
               ctx.fillStyle = activeColorHex;
@@ -175,7 +224,13 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
               const tempCtx = tempCanvas.getContext('2d');
               if (tempCtx) {
                 tempCtx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-                onCropCaptured(tempCanvas.toDataURL('image/jpeg', 0.9), score, cropW, cropH);
+                
+                if (settings.enableMoodDetection) {
+                  const { mood, color: mColor, stats: mStats } = computeBiometricMood(det);
+                  onCropCaptured(tempCanvas.toDataURL('image/jpeg', 0.9), score, cropW, cropH, mood, mColor, mStats);
+                } else {
+                  onCropCaptured(tempCanvas.toDataURL('image/jpeg', 0.9), score, cropW, cropH);
+                }
               }
             }
           });
