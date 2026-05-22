@@ -1,0 +1,8 @@
+{
+  "name": "Webcam Face Detection AI",
+  "description": "A real-time face detection application using browser webcams, drawing bounding boxes, key landmarks, and OpenCV-style analytics.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
